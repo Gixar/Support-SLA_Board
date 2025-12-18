@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SLA Visual Board</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <!-- NOTE: src/ is for development. Use dist/index.html for file:// double-click -->
+  <div class="topbar">
+    <div class="card toolbar" aria-label="Toolbar">
+      <div class="group">
+        <button class="primary" id="btnAdd">+ Add Ticket</button>
+        <button id="btnSettings">Settings</button>
+        <button id="btnSaveFile">Save File</button>
+        <button id="btnLoadFile">Load File</button>
+        <input id="fileInput" type="file" accept="application/json" hidden />
+      </div>
+      <div class="group">
+        <select id="fStatus">
+          <option value="all">Status: All</option>
+          <option value="open">Status: Open</option>
+          <option value="closed">Status: Closed</option>
+        </select>
+        <select id="fPriority"><option value="all">Priority: All</option></select>
+        <select id="fOwner"><option value="all">Owner: All</option></select>
+        <input class="input" id="fText" placeholder="Search id/owner/tags…" />
+      </div>
+      <div class="group">
+        <button class="ghost" id="btnLanes">Lanes</button>
+        <button class="ghost" id="btnCB">CB Mode</button>
+        <button class="ghost" id="btnLock">Lock</button>
+        <button class="danger" id="btnReset">Reset</button>
+      </div>
+      <div class="group">
+        <button class="mini" id="btnZoomOut">−</button>
+        <button class="mini" id="btnZoomIn">+</button>
+        <button class="mini" id="btnCenter">Center</button>
+      </div>
+    </div>
+    <div class="card metrics">
+      <div class="metric"><div class="k">Total</div><div class="v" id="mTotal">0</div></div>
+      <div class="metric"><div class="k">At Risk (≥76%)</div><div class="v" id="mRisk">0</div></div>
+      <div class="metric"><div class="k">Critical (≥91%)</div><div class="v" id="mCrit">0</div></div>
+      <div class="metric"><div class="k">Breached (&gt;100%)</div><div class="v" id="mBreach">0</div></div>
+    </div>
+  </div>
+
+  <div class="board-wrap">
+    <div class="board" id="board">
+      <div class="grid" id="grid"></div>
+      <div class="lanes" id="lanes" aria-hidden="true">
+        <div class="lane" style="left:0%"><h3>P1</h3></div>
+        <div class="lane" style="left:25%"><h3>P2</h3></div>
+        <div class="lane" style="left:50%"><h3>P3</h3></div>
+        <div class="lane" style="left:75%"><h3>P4</h3></div>
+      </div>
+      <div class="notes-layer" id="notes"></div>
+    </div>
+  </div>
+
+  <section class="resolved" aria-label="Resolved tickets">
+    <div class="resolved-head">
+      <div class="resolved-title"><span aria-hidden="true">✅</span><span>Resolved</span><span class="resolved-count" id="resolvedCount">0</span></div>
+      <div><button class="mini ghost" id="btnToggleResolved">Collapse</button></div>
+    </div>
+    <div class="resolved-body" id="resolvedBody"></div>
+  </section>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="dlgAlert">
+    <div class="modal">
+      <header><h2 id="alertTitle">Fix the following</h2><button class="ghost" id="btnCloseAlert">✕</button></header>
+      <div class="content"><div id="alertBody" class="alert-body"></div></div>
+      <footer><div class="hint">Resolve these before saving.</div><div class="right"><button class="primary" id="btnOkAlert">OK</button></div></footer>
+    </div>
+  </dialog>
+
+  <dialog id="dlgTicket">
+    <div class="modal">
+      <header><h2 id="dlgTitle">Add Ticket</h2><button class="ghost" id="btnCloseTicket">✕</button></header>
+      <div class="content">
+        <div class="form">
+          <label>Ticket ID / Code <span class="req">*</span><input class="input" id="tId" maxlength="80" placeholder="INC-12345"/></label>
+          <label>Priority <span class="req">*</span><select id="tPriority"></select></label>
+          <label>Ticket Owner <span class="req">*</span><input class="input" id="tOwner" maxlength="80" placeholder="Owner / requester"/></label>
+          <label>Assigned Engineer (optional)<input class="input" id="tAssignee" maxlength="80" placeholder="If different from owner"/></label>
+          <label class="full">Created Date & Time <span class="req">*</span><input class="input" id="tCreated" type="datetime-local"/></label>
+          <label class="full">Short Description (optional, ≤200 chars)<textarea id="tDesc" maxlength="200" placeholder="Optional notes…"></textarea></label>
+          <label class="full">Link to original ticket (optional, URL)<input class="input" id="tLink" type="url" placeholder="https://..."/></label>
+          <label class="full">Tags (optional, comma-separated)<input class="input" id="tTags" placeholder="vpn, customer-a"/></label>
+          <label class="full">SLA override in hours (optional)<input class="input" id="tSlaOverride" type="number" min="0" step="0.25"/></label>
+        </div>
+        <details id="historyWrap" style="display:none"><summary style="cursor:pointer; color: rgba(255,255,255,.82);">Activity History</summary><div id="history" style="margin-top:10px; font-size: 12px; color: rgba(255,255,255,.82);"></div></details>
+      </div>
+      <footer>
+        <div class="hint" id="dlgHint"></div>
+        <div class="right">
+          <button class="ghost" id="btnDelete" style="display:none">Delete</button>
+          <button class="danger" id="btnCloseTicketStatus" style="display:none">Close Ticket</button>
+          <button class="ghost" id="btnUpdate" style="display:none">Update</button>
+          <button class="primary" id="btnSave">Save</button>
+        </div>
+      </footer>
+    </div>
+  </dialog>
+
+  <dialog id="dlgUpdate">
+    <div class="modal">
+      <header><h2>Update Ticket</h2><button class="ghost" id="btnCloseUpdate">✕</button></header>
+      <div class="content">
+        <label>Optional update comment (≤200 chars)<textarea id="uComment" maxlength="200"></textarea></label>
+        <label style="display:flex; gap:10px; align-items:center; color: rgba(255,255,255,.82); font-size: 12px;"><input type="checkbox" id="uReset"/>Reset SLA timer on update</label>
+        <div class="hint">If enabled, SLA aging will start from now.</div>
+      </div>
+      <footer><div class="hint" id="uTarget"></div><div class="right"><button class="ghost" id="btnCancelUpdate">Cancel</button><button class="primary" id="btnApplyUpdate">Apply</button></div></footer>
+    </div>
+  </dialog>
+
+  <dialog id="dlgSettings">
+    <div class="modal">
+      <header><h2>Settings</h2><button class="ghost" id="btnCloseSettings">✕</button></header>
+      <div class="content">
+        <div class="form">
+          <label>Auto-refresh interval (seconds)<input class="input" id="sRefresh" type="number" min="5" step="1"/></label>
+          <label>Update behavior default
+            <select id="sUpdateBehavior"><option value="ask">Ask each time</option><option value="reset">Always reset</option><option value="noreset">Never reset</option></select>
+          </label>
+          <label class="full">
+            <div style="display:flex; gap:10px; align-items:center;"><input type="checkbox" id="sColorBlind"/><span>Color-blind friendly palette</span></div>
+            <div style="display:flex; gap:10px; align-items:center;"><input type="checkbox" id="sLanes"/><span>Show swim lanes</span></div>
+            <div style="display:flex; gap:10px; align-items:center;"><input type="checkbox" id="sLocked"/><span>Lock board (read-only)</span></div>
+          </label>
+          <label class="full">SLA thresholds by priority (hours)
+            <div style="margin-top:8px; display:grid; grid-template-columns:repeat(4,1fr); gap:10px;">
+              <label>P1<input class="input" id="slaP1" type="number" min="0" step="0.25"/></label>
+              <label>P2<input class="input" id="slaP2" type="number" min="0" step="0.25"/></label>
+              <label>P3<input class="input" id="slaP3" type="number" min="0" step="0.25"/></label>
+              <label>P4<input class="input" id="slaP4" type="number" min="0" step="0.25"/></label>
+            </div>
+          </label>
+        </div>
+      </div>
+      <footer><div class="hint">Press A to add • S for settings • Space to pan • Ctrl/⌘+wheel to zoom</div>
+        <div class="right"><button class="ghost" id="btnSettingsCancel">Cancel</button><button class="primary" id="btnSettingsSave">Save Settings</button></div>
+      </footer>
+    </div>
+  </dialog>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
